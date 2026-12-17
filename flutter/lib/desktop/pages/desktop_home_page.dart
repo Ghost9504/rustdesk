@@ -85,13 +85,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           alignment: Alignment.center,
           child: loadPowered(context),
         ),
-      Align(
-        alignment: Alignment.center,
-        child: loadLogo(),
-      ),
-      buildTip(context),
-      if (!isOutgoingOnly) buildIDBoard(context),
-      if (!isOutgoingOnly) buildPasswordBoard(context),
+      buildBrandRow(context),
+      if (!isOutgoingOnly) buildDeviceCard(context),
       FutureBuilder<Widget>(
         future: Future.value(
             Obx(() => buildHelpCards(stateGlobal.updateUrl.value))),
@@ -129,7 +124,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     return ChangeNotifierProvider.value(
       value: gFFI.serverModel,
       child: Container(
-        width: isIncomingOnly ? 280.0 : 200.0,
+        width: isIncomingOnly ? 280.0 : 260.0,
         color: Theme.of(context).colorScheme.background,
         child: Stack(
           children: [
@@ -142,38 +137,266 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                     children: children,
                   ),
                 ),
-                Expanded(child: Container())
+                Expanded(
+                    child: isIncomingOnly
+                        ? Container()
+                        : Align(
+                            alignment: Alignment.bottomCenter,
+                            child: buildFooter(context)))
               ],
             ),
-            if (isOutgoingOnly)
-              Positioned(
-                bottom: 6,
-                left: 12,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: InkWell(
-                    child: Obx(
-                      () => Icon(
-                        Icons.settings,
-                        color: _editHover.value
-                            ? textColor
-                            : Colors.grey.withOpacity(0.5),
-                        size: 22,
-                      ),
-                    ),
-                    onTap: () => {
-                      if (DesktopSettingPage.tabKeys.isNotEmpty)
-                        {
-                          DesktopSettingPage.switch2page(
-                              DesktopSettingPage.tabKeys[0])
-                        }
-                    },
-                    onHover: (value) => _editHover.value = value,
-                  ),
-                ),
-              )
           ],
         ),
+      ),
+    );
+  }
+
+  // ---- new look: brand row, device card, footer (see client-fork/README.md)
+  Widget buildBrandRow(BuildContext context) {
+    final name = bind.mainGetAppNameSync();
+    final letter = name.isEmpty ? 'R' : name.substring(0, 1).toUpperCase();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+      child: Row(
+        children: [
+          Container(
+            width: 28,
+            height: 28,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              gradient: const LinearGradient(
+                  colors: [Color(0xFF3D8BFF), Color(0xFF7C5CFF)]),
+            ),
+            child: Text(letter,
+                style: const TextStyle(
+                    color: Colors.white, fontWeight: FontWeight.w700)),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget buildDeviceCard(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final panel = dark ? const Color(0xFF1B232D) : Colors.white;
+    final line = dark ? const Color(0xFF263140) : const Color(0xFFDFE5EC);
+    final mute = dark ? const Color(0xFF8B9AAD) : const Color(0xFF637185);
+    final model = gFFI.serverModel;
+    Widget label(String text) => Text(translate(text).toUpperCase(),
+        style: TextStyle(fontSize: 11, letterSpacing: 0.6, color: mute));
+    return ChangeNotifierProvider.value(
+      value: model,
+      child: Consumer<ServerModel>(
+        builder: (context, m, child) {
+          final askMe = m.approveMode == 'click';
+          final showOneTime =
+              m.approveMode != 'click' && m.verificationMethod != kUsePermanentPassword;
+          return Container(
+            margin: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: panel,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: line),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: label('ID')),
+                    buildPopupMenu(context),
+                  ],
+                ),
+                GestureDetector(
+                  onDoubleTap: () {
+                    Clipboard.setData(ClipboardData(text: m.serverId.text));
+                    showToast(translate('Copied'));
+                  },
+                  child: TextFormField(
+                    controller: m.serverId,
+                    readOnly: true,
+                    decoration: const InputDecoration(
+                      border: InputBorder.none,
+                      filled: false,
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(vertical: 6),
+                    ),
+                    style: const TextStyle(
+                        fontSize: 24, fontWeight: FontWeight.w600),
+                  ).workaroundFreezeLinuxMint(),
+                ),
+                const SizedBox(height: 6),
+                if (askMe) ...[
+                  label('Incoming sessions'),
+                  const SizedBox(height: 4),
+                  Text(translate('Ask me'),
+                      style: const TextStyle(
+                          fontSize: 15, fontWeight: FontWeight.w600)),
+                ] else ...[
+                  label('One-time Password'),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: GestureDetector(
+                          onDoubleTap: () {
+                            if (showOneTime) {
+                              Clipboard.setData(
+                                  ClipboardData(text: m.serverPasswd.text));
+                              showToast(translate('Copied'));
+                            }
+                          },
+                          child: TextFormField(
+                            controller: m.serverPasswd,
+                            readOnly: true,
+                            decoration: const InputDecoration(
+                              border: InputBorder.none,
+                              filled: false,
+                              isDense: true,
+                              contentPadding: EdgeInsets.symmetric(vertical: 8),
+                            ),
+                            style: const TextStyle(
+                                fontSize: 17, fontWeight: FontWeight.w600),
+                          ).workaroundFreezeLinuxMint(),
+                        ),
+                      ),
+                      if (showOneTime)
+                        AnimatedRotationWidget(
+                          onPressed: () => bind.mainUpdateTemporaryPassword(),
+                          child: Tooltip(
+                            message: translate('Refresh Password'),
+                            child: Icon(Icons.refresh, size: 20, color: mute),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 10),
+                Obx(() {
+                  final st = stateGlobal.svcStatus.value;
+                  final ok = st == SvcStatus.ready;
+                  final color = ok
+                      ? const Color(0xFF3ECF6E)
+                      : (st == SvcStatus.connecting
+                          ? const Color(0xFFE8B339)
+                          : const Color(0xFFFF6B63));
+                  final text = ok
+                      ? translate('Ready')
+                      : (st == SvcStatus.connecting
+                          ? translate('connecting_status')
+                          : translate('not_ready_status'));
+                  return Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: color.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: color.withOpacity(0.35)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                              color: color, shape: BoxShape.circle),
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(text,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 12, color: color)),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget buildFooter(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final line = dark ? const Color(0xFF263140) : const Color(0xFFDFE5EC);
+    final mute = dark ? const Color(0xFF8B9AAD) : const Color(0xFF637185);
+    openConsoleTab() {
+      if (DesktopSettingPage.tabKeys.contains(SettingsTabKey.console)) {
+        DesktopSettingPage.switch2page(SettingsTabKey.console);
+      } else if (DesktopSettingPage.tabKeys.isNotEmpty) {
+        DesktopSettingPage.switch2page(DesktopSettingPage.tabKeys[0]);
+      }
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Obx(() {
+            final user = gFFI.userModel.userName.value;
+            final signedIn = user.isNotEmpty;
+            return InkWell(
+              onTap: openConsoleTab,
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: line),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                        translate(signedIn ? 'Signed in' : 'Not signed in')
+                            .toUpperCase(),
+                        style: TextStyle(
+                            fontSize: 11, letterSpacing: 0.6, color: mute)),
+                    const SizedBox(height: 2),
+                    Text(
+                      signedIn ? gFFI.userModel.displayNameOrUserName : translate('Sign in'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 14, fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+          const SizedBox(height: 8),
+          InkWell(
+            onTap: openConsoleTab,
+            borderRadius: BorderRadius.circular(10),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+              child: Row(
+                children: [
+                  Icon(Icons.settings_outlined, size: 20, color: mute),
+                  const SizedBox(width: 10),
+                  Text(translate('Settings'), style: TextStyle(color: mute)),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
