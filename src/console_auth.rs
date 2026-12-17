@@ -11,7 +11,15 @@ use hbb_common::{
     log,
 };
 use serde_json::{json, Value};
-use std::time::Duration;
+use std::{
+    collections::HashMap,
+    sync::Mutex,
+    time::{Duration, Instant},
+};
+
+lazy_static::lazy_static! {
+    static ref TICKETS: Mutex<HashMap<String, (Instant, String)>> = Default::default();
+}
 
 pub enum Verdict {
     Allow,
@@ -58,6 +66,28 @@ pub fn fetch_ticket(target_id: &str) -> String {
             .unwrap_or_default(),
         _ => String::new(),
     }
+}
+
+/// Value for the `licence_key` field of a request to the ID server: the server key, followed by
+/// `|<ticket>` when this device is signed in to the console. A server started with the console
+/// gate (see rustdesk-server fork) refuses requests without a ticket; other servers see only the
+/// key part when no ticket is available. The ticket is reused for 45 s, so a retry or a relay
+/// fallback of the same connection does not ask the console again.
+pub fn licence_key_for(key: &str, target_id: &str) -> String {
+    let id = target_id.split('@').next().unwrap_or(target_id).to_owned();
+    if let Some((at, t)) = TICKETS.lock().unwrap().get(&id) {
+        if at.elapsed() < Duration::from_secs(45) {
+            return format!("{}|{}", key, t);
+        }
+    }
+    let t = fetch_ticket(&id);
+    if t.is_empty() {
+        return key.to_owned();
+    }
+    let mut m = TICKETS.lock().unwrap();
+    m.retain(|_, (at, _)| at.elapsed() < Duration::from_secs(45));
+    m.insert(id, (Instant::now(), t.clone()));
+    format!("{}|{}", key, t)
 }
 
 /// Target side: may `controller_id` connect to this device?

@@ -956,7 +956,7 @@ impl Client {
             id: peer.to_owned(),
             token: token.to_owned(),
             nat_type: nat_type.into(),
-            licence_key: key.to_owned(),
+            licence_key: crate::console_auth::licence_key_for(key, peer),
             conn_type: conn_type.into(),
             version: crate::VERSION.to_owned(),
             udp_port: udp_nat_port as _,
@@ -1825,6 +1825,7 @@ impl Client {
             msg_out.set_request_relay(RequestRelay {
                 id: peer.to_owned(),
                 token: token.to_owned(),
+                licence_key: crate::console_auth::licence_key_for(key, peer),
                 uuid: uuid.clone(),
                 relay_server: relay_server.clone(),
                 secure,
