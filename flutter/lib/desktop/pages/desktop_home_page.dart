@@ -59,15 +59,237 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   Widget build(BuildContext context) {
     super.build(context);
     final isIncomingOnly = bind.isIncomingOnly();
+    if (!isIncomingOnly) {
+      return _buildBlock(child: buildShell(context));
+    }
+    // Incoming-only builds keep the small fixed-size window.
     return _buildBlock(
         child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         buildLeftPane(context),
-        if (!isIncomingOnly) const VerticalDivider(width: 1),
-        if (!isIncomingOnly) Expanded(child: buildRightPane(context)),
       ],
     ));
+  }
+
+  // ---- new layout: top bar, wide connect area, "this device" side panel
+  Widget buildShell(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final line = dark ? const Color(0xFF263140) : const Color(0xFFDFE5EC);
+    final isOutgoingOnly = bind.isOutgoingOnly();
+    return ChangeNotifierProvider.value(
+      value: gFFI.serverModel,
+      child: Column(
+        children: [
+          buildTopBar(context),
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: buildRightPane(context)),
+                if (!isOutgoingOnly) VerticalDivider(width: 1, color: line),
+                if (!isOutgoingOnly) buildSidePanel(context),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openSettingsTab() {
+    if (DesktopSettingPage.tabKeys.contains(SettingsTabKey.console)) {
+      DesktopSettingPage.switch2page(SettingsTabKey.console);
+    } else if (DesktopSettingPage.tabKeys.isNotEmpty) {
+      DesktopSettingPage.switch2page(DesktopSettingPage.tabKeys[0]);
+    }
+  }
+
+  Widget buildStatusPill() {
+    final mute = Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFF8B9AAD)
+        : const Color(0xFF637185);
+    return Obx(() {
+      final st = stateGlobal.svcStatus.value;
+      final ok = st == SvcStatus.ready;
+      final color = ok
+          ? const Color(0xFF1A9D4B)
+          : (st == SvcStatus.connecting
+              ? const Color(0xFFB07D0B)
+              : const Color(0xFFD6382F));
+      final text = ok
+          ? translate('Ready')
+          : (st == SvcStatus.connecting
+              ? translate('connecting_status')
+              : translate('not_ready_status'));
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 7),
+          Flexible(
+            child: Text(text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 13, color: mute)),
+          ),
+        ],
+      );
+    });
+  }
+
+  Widget buildTopBar(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final panel = dark ? const Color(0xFF151B23) : Colors.white;
+    final line = dark ? const Color(0xFF263140) : const Color(0xFFDFE5EC);
+    final mute = dark ? const Color(0xFF8B9AAD) : const Color(0xFF637185);
+    final name = bind.mainGetAppNameSync();
+    return Container(
+      height: 52,
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      decoration: BoxDecoration(
+        color: panel,
+        border: Border(bottom: BorderSide(color: line)),
+      ),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: loadIcon(24),
+          ),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontSize: 15, fontWeight: FontWeight.w600)),
+          ),
+          const Spacer(),
+          buildStatusPill(),
+          Container(
+              width: 1,
+              height: 20,
+              margin: const EdgeInsets.symmetric(horizontal: 14),
+              color: line),
+          Obx(() {
+            final user = gFFI.userModel.userName.value;
+            final signedIn = user.isNotEmpty;
+            return InkWell(
+              onTap: _openSettingsTab,
+              borderRadius: BorderRadius.circular(6),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+                child: Text(
+                  signedIn
+                      ? '${translate('Signed in')}: ${gFFI.userModel.displayNameOrUserName}'
+                      : translate('Sign in'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, color: mute),
+                ),
+              ),
+            );
+          }),
+          Container(
+              width: 1,
+              height: 20,
+              margin: const EdgeInsets.symmetric(horizontal: 14),
+              color: line),
+          Tooltip(
+            message: translate('Settings'),
+            child: InkWell(
+              onTap: _openSettingsTab,
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: line),
+                ),
+                child: Icon(Icons.settings_outlined, size: 18, color: mute),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget buildSidePanel(BuildContext context) {
+    return Container(
+      width: 300,
+      color: Theme.of(context).colorScheme.background,
+      child: SingleChildScrollView(
+        controller: _leftPaneScrollController,
+        child: Column(
+          key: _childKey,
+          children: [
+            buildPresetPasswordWarning(),
+            buildDeviceCard(context),
+            buildSideFacts(context),
+            Obx(() => buildHelpCards(stateGlobal.updateUrl.value)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget buildSideFacts(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final panel = dark ? const Color(0xFF1B232D) : Colors.white;
+    final line = dark ? const Color(0xFF263140) : const Color(0xFFDFE5EC);
+    final mute = dark ? const Color(0xFF8B9AAD) : const Color(0xFF637185);
+    Widget row(String k, Widget v, {bool first = false}) => Container(
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          decoration: BoxDecoration(
+            border: first ? null : Border(top: BorderSide(color: line)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                  child: Text(k, style: TextStyle(fontSize: 13, color: mute))),
+              v,
+            ],
+          ),
+        );
+    Widget val(String t, {Color? color}) => Text(t,
+        style: TextStyle(
+            fontSize: 13, fontWeight: FontWeight.w600, color: color));
+    return Consumer<ServerModel>(
+      builder: (context, m, child) {
+        final approve = m.approveMode == 'click'
+            ? 'Ask me'
+            : (m.approveMode == 'password' ? 'Password' : 'Both');
+        final accessMode = bind.mainGetOptionSync(key: kOptionAccessMode);
+        final access = accessMode == 'full'
+            ? 'Full access'
+            : (accessMode == 'view' ? 'View only' : 'Custom');
+        return Container(
+          margin: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+          child: Column(
+            children: [
+              row(translate('Incoming sessions'), val(translate(approve)),
+                  first: true),
+              row(translate('Access level'), val(translate(access))),
+              row(
+                  translate('Console'),
+                  Obx(() {
+                    final signedIn = gFFI.userModel.userName.value.isNotEmpty;
+                    return val(
+                        translate(signedIn ? 'Signed in' : 'Not signed in'),
+                        color: signedIn ? const Color(0xFF1A9D4B) : mute);
+                  })),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   Widget _buildBlock({required Widget child}) {
@@ -192,7 +414,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     final mute = dark ? const Color(0xFF8B9AAD) : const Color(0xFF637185);
     final model = gFFI.serverModel;
     Widget label(String text) => Text(translate(text).toUpperCase(),
-        style: TextStyle(fontSize: 11, letterSpacing: 0.6, color: mute));
+        style: TextStyle(
+            fontSize: 12,
+            letterSpacing: 0.5,
+            fontWeight: FontWeight.w600,
+            color: mute));
     return ChangeNotifierProvider.value(
       value: model,
       child: Consumer<ServerModel>(
@@ -201,19 +427,13 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           final showOneTime =
               m.approveMode != 'click' && m.verificationMethod != kUsePermanentPassword;
           return Container(
-            margin: const EdgeInsets.fromLTRB(14, 14, 14, 6),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: panel,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: line),
-            ),
+            margin: const EdgeInsets.fromLTRB(20, 22, 20, 6),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    Expanded(child: label('ID')),
+                    Expanded(child: label('This device')),
                     buildPopupMenu(context),
                   ],
                 ),
@@ -285,41 +505,32 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   final st = stateGlobal.svcStatus.value;
                   final ok = st == SvcStatus.ready;
                   final color = ok
-                      ? const Color(0xFF3ECF6E)
+                      ? const Color(0xFF1A9D4B)
                       : (st == SvcStatus.connecting
-                          ? const Color(0xFFE8B339)
-                          : const Color(0xFFFF6B63));
+                          ? const Color(0xFFB07D0B)
+                          : const Color(0xFFD6382F));
                   final text = ok
                       ? translate('Ready')
                       : (st == SvcStatus.connecting
                           ? translate('connecting_status')
                           : translate('not_ready_status'));
-                  return Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: color.withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: color.withOpacity(0.35)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(
-                              color: color, shape: BoxShape.circle),
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(text,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 12, color: color)),
-                        ),
-                      ],
-                    ),
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration:
+                            BoxDecoration(color: color, shape: BoxShape.circle),
+                      ),
+                      const SizedBox(width: 7),
+                      Flexible(
+                        child: Text(text,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 13, color: mute)),
+                      ),
+                    ],
                   );
                 }),
               ],
@@ -665,11 +876,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     if (!bind.isCustomClient() &&
         updateUrl.isNotEmpty &&
         !isCardClosed &&
-        bind.mainUriPrefixSync().contains('rustdesk')) {
+        false) {
       final isToUpdate = (isWindows || isMacOS) && bind.mainIsInstalled();
       String btnText = isToUpdate ? 'Update' : 'Download';
       GestureTapCallback onPressed = () async {
-        final Uri url = Uri.parse('https://rustdesk.com/download');
+        final Uri url = Uri.parse('');
         await launchUrl(url);
       };
       if (isToUpdate) {
@@ -685,7 +896,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           closeButton: true,
           help: isToUpdate ? 'Changelog' : null,
           link: isToUpdate
-              ? 'https://github.com/rustdesk/rustdesk/releases/tag/${bind.mainGetNewVersion()}'
+              ? ''
               : null);
     }
     if (systemError.isNotEmpty) {
@@ -773,21 +984,21 @@ class _DesktopHomePageState extends State<DesktopHomePage>
               marginTop: LinuxCards.isEmpty ? 20.0 : 5.0,
               help: 'Help',
               link: currentIsWayland
-                  ? 'https://rustdesk.com/docs/en/client/linux/#x11-required'
-                  : 'https://rustdesk.com/docs/en/client/linux/#login-screen'));
+                  ? ''
+                  : ''));
         }
       } else if (bind.mainCurrentIsWayland()) {
         LinuxCards.add(buildInstallCard(
             "Warning", "wayland_experiment_tip", "", () async {},
             marginTop: LinuxCards.isEmpty ? 20.0 : 5.0,
             help: 'Help',
-            link: 'https://rustdesk.com/docs/en/client/linux/#x11-required'));
+            link: ''));
       } else if (bind.mainIsLoginWayland()) {
         LinuxCards.add(buildInstallCard("Warning",
             "Login screen using Wayland is not supported", "", () async {},
             marginTop: LinuxCards.isEmpty ? 20.0 : 5.0,
             help: 'Help',
-            link: 'https://rustdesk.com/docs/en/client/linux/#login-screen'));
+            link: ''));
       }
       if (LinuxCards.isNotEmpty) {
         return Column(

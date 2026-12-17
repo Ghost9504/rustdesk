@@ -13,6 +13,7 @@ import '../../common.dart';
 import '../../common/formatter/id_formatter.dart';
 import '../../models/peer_model.dart';
 import '../../models/platform_model.dart';
+import '../../models/thumbnail_model.dart';
 import '../../desktop/widgets/material_mod_popup_menu.dart' as mod_menu;
 import '../../desktop/widgets/popup_menu.dart';
 import 'dart:math' as math;
@@ -142,6 +143,8 @@ class _PeerCardState extends State<_PeerCard>
         fontSize: 11,
         color: Theme.of(context).textTheme.titleLarge?.color?.withOpacity(0.6));
     final showNote = _showNote(peer);
+    final os = peerOsLabel(peer.platform);
+    final sub = os.isEmpty ? name : (name.isEmpty ? os : '$os · $name');
 
     return Row(
       mainAxisSize: MainAxisSize.max,
@@ -198,12 +201,12 @@ class _PeerCardState extends State<_PeerCard>
                         children: [
                           Flexible(
                             child: Tooltip(
-                              message: name,
+                              message: sub,
                               waitDuration: const Duration(seconds: 1),
                               child: Align(
                                 alignment: Alignment.centerLeft,
                                 child: Text(
-                                  name,
+                                  sub,
                                   style: isPortrait ? null : greyStyle,
                                   textAlign: TextAlign.start,
                                   overflow: TextOverflow.ellipsis,
@@ -305,7 +308,10 @@ class _PeerCardState extends State<_PeerCard>
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Expanded(
-                  child: Container(
+                  child: _withThumbnail(
+                    peer,
+                    name,
+                    Container(
                     color: str2color('${peer.id}${peer.platform}', 0x7f),
                     child: Row(
                       children: [
@@ -318,6 +324,9 @@ class _PeerCardState extends State<_PeerCard>
                                 child:
                                     getPlatformImage(peer.platform, size: 60),
                               ),
+                              Text(peerOsLabel(peer.platform),
+                                  style: const TextStyle(
+                                      color: Colors.white54, fontSize: 11)),
                               Row(
                                 children: [
                                   Expanded(
@@ -359,6 +368,7 @@ class _PeerCardState extends State<_PeerCard>
                         ),
                       ],
                     ),
+                  ),
                   ),
                 ),
                 Container(
@@ -411,6 +421,66 @@ class _PeerCardState extends State<_PeerCard>
             ),
           )
       ]),
+    );
+  }
+
+  /// Shows the last saved screen of the device in place of the platform icon.
+  Widget _withThumbnail(Peer peer, String name, Widget fallback) {
+    PeerThumbnails.instance.start();
+    return ValueListenableBuilder<int>(
+      valueListenable: PeerThumbnails.instance.version,
+      builder: (context, _, __) {
+        final thumb = PeerThumbnails.instance.bytesFor(peer.id);
+        if (thumb == null) return fallback;
+        const shade = Color(0xB3000000);
+        final os = peerOsLabel(peer.platform);
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.memory(thumb,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+                filterQuality: FilterQuality.medium),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: Container(
+                color: shade,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                child: Text(
+                  name,
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 12),
+                ),
+              ),
+            ),
+            Positioned(
+              left: _shouldBuildPasswordIcon(peer) ? 30 : 6,
+              top: 6,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                decoration: BoxDecoration(
+                    color: shade, borderRadius: BorderRadius.circular(6)),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    getPlatformImage(peer.platform, size: 14),
+                    if (os.isNotEmpty) const SizedBox(width: 5),
+                    if (os.isNotEmpty)
+                      Text(os,
+                          style: const TextStyle(
+                              color: Colors.white, fontSize: 11)),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 

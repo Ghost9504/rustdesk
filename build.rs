@@ -1,5 +1,8 @@
 #[cfg(windows)]
 fn build_windows() {
+    for v in ["RAK_SERVER", "RAK_KEY", "RAK_API"] {
+        println!("cargo:rerun-if-env-changed={}", v);
+    }
     let file = "src/platform/windows.cc";
     let file2 = "src/platform/windows_delete_test_cert.cc";
     let mut build = cc::Build::new();

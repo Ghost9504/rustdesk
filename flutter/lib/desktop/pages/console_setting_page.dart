@@ -427,6 +427,21 @@ class _ConsoleSettingsState extends State<_ConsoleSettings>
         : (relay.isEmpty || relay == idServer ? idServer : '$idServer · $relay');
     return _ConSection(title: 'Appearance and server', rows: [
       _ConRow(
+        title: 'Screen previews',
+        subtitle:
+            'Keeps the last screen of each device you connect to, on this computer only',
+        trailing: Switch(
+          value: PeerThumbnails.instance.enabled,
+          onChanged: (v) async {
+            await bind.mainSetLocalOption(
+                key: kOptionPeerThumbnails, value: v ? 'Y' : 'N');
+            if (!v) await PeerThumbnails.instance.removeAll();
+            PeerThumbnails.instance.version.value++;
+            if (mounted) setState(() {});
+          },
+        ),
+      ),
+      _ConRow(
         title: 'Theme',
         trailing: _ConSegmented(
           values: const ['light', 'dark', 'system'],

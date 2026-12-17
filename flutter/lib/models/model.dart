@@ -26,6 +26,7 @@ import 'package:flutter_hbb/models/user_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:flutter_hbb/models/desktop_render_texture.dart';
 import 'package:flutter_hbb/models/terminal_model.dart';
+import 'package:flutter_hbb/models/thumbnail_model.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
 import 'package:flutter_hbb/utils/http_service.dart' as http;
@@ -135,6 +136,9 @@ class FfiModel with ChangeNotifier {
   bool isRefreshing = false;
 
   Timer? timerScreenshot;
+  // silent screen preview for the device list (see thumbnail_model.dart)
+  Timer? thumbTimer;
+  bool thumbPending = false;
 
   Rect? get rect => _rect;
   bool get isOriginalResolutionSet =>
@@ -262,6 +266,9 @@ class FfiModel with ChangeNotifier {
     clearPermissions();
     waitForImageTimer?.cancel();
     timerScreenshot?.cancel();
+    thumbTimer?.cancel();
+    thumbTimer = null;
+    thumbPending = false;
   }
 
   setConnectionType(
@@ -485,6 +492,10 @@ class FfiModel with ChangeNotifier {
 
   _handleScreenshot(
       Map<String, dynamic> evt, SessionID sessionId, String peerId) {
+    if (thumbPending && parent.target != null) {
+      PeerThumbnails.instance.onScreenshotEvent(evt, parent.target!, peerId);
+      return;
+    }
     timerScreenshot?.cancel();
     timerScreenshot = null;
     final msg = evt['msg'] ?? '';
@@ -4344,6 +4355,9 @@ class FFI {
       ffiModel.cancelPendingRestoreTimer();
       ffiModel.resetRestartReconnectState();
       dialogManager.dismissAll();
+      if (isDesktop && connType == ConnType.defaultConn) {
+        PeerThumbnails.instance.startCapture(this);
+      }
       try {
         await canvasModel.updateViewStyle();
         await canvasModel.updateScrollStyle();

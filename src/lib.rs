@@ -42,6 +42,7 @@ pub mod flutter;
 #[cfg(any(target_os = "android", target_os = "ios", feature = "flutter"))]
 pub mod flutter_ffi;
 use common::*;
+pub mod brand;
 mod auth_2fa;
 mod console_auth;
 mod console_stats;
