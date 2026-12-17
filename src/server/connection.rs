@@ -1544,6 +1544,21 @@ impl Connection<'_> {
         true
     }
 
+    /// Ask the self-hosted console whether this controller may connect (no-op unless the
+    /// `console-authorize` option is `Y` or `soft`). See `console_auth.rs`.
+    async fn check_console_authorize(&mut self, ticket: &str) -> bool {
+        use crate::console_auth::Verdict;
+        match crate::console_auth::authorize(&self.lr.my_id, ticket).await {
+            Verdict::Allow => true,
+            Verdict::Deny(reason) => {
+                log::info!("Console refused {}: {}", self.lr.my_id, reason);
+                self.send_login_error_before_close(format!("Refused by the console: {}", reason))
+                    .await;
+                false
+            }
+        }
+    }
+
     async fn check_id_whitelist(&mut self) -> bool {
         let id_whitelist: Vec<String> = Config::get_option(keys::OPTION_ID_WHITELIST)
             .split(',')
@@ -3072,6 +3087,10 @@ impl Connection<'_> {
             if !self.check_id_whitelist().await {
                 return false;
             }
+            let console_ticket = lr.console_ticket.clone();
+            if !self.check_console_authorize(&console_ticket).await {
+                return false;
+            }
             match lr.union {
                 Some(login_request::Union::FileTransfer(ft)) => {
                     if !Self::permission(
@@ -3321,6 +3340,12 @@ impl Connection<'_> {
                             // Switching sides authorizes without a password, so it must not bypass
                             // the whitelist, which can be a locked policy pushed by the server.
                             if !self.check_id_whitelist().await {
+                                return false;
+                            }
+                            if crate::console_auth::enabled() {
+                                // There is no ticket on this path, so it cannot satisfy the console.
+                                self.send_login_error_before_close("Switching sides is disabled by the console")
+                                    .await;
                                 return false;
                             }
                             self.from_switch = true;

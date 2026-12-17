@@ -3876,6 +3876,8 @@ impl LoginConfigHandler {
         if self.skips_saved_password() {
             lr.password.clear();
         }
+        // Self-hosted console: prove which console account is connecting (empty if not signed in).
+        lr.console_ticket = crate::console_auth::fetch_ticket(&lr.username);
         match self.conn_type {
             ConnType::FILE_TRANSFER => lr.set_file_transfer(FileTransfer {
                 dir: self.get_remote_dir(),

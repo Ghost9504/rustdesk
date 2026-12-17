@@ -237,6 +237,7 @@ impl<T: InvokeUiSession> Remote<T> {
                 };
                 self.handler
                     .set_connection_type(is_secured, direct, stream_type); // flutter -> connection_ready
+                crate::console_stats::note_connection(&self.handler.get_id(), direct, stream_type);
                 if !is_secured
                     && !crate::common::is_direct_ip_access(&self.handler.get_id())
                     && !client::confirm_insecure_connection(&self.handler, &mut self.receiver).await
@@ -415,6 +416,12 @@ impl<T: InvokeUiSession> Remote<T> {
                             } else {
                                 Some(self.video_format.clone())
                             };
+                            crate::console_stats::note_quality(
+                                &self.handler.get_id(),
+                                &fps,
+                                &speed,
+                                codec_format.as_ref().map(|c| c.to_string()),
+                            );
                             self.handler.update_quality_status(QualityStatus {
                                 speed: Some(speed),
                                 fps,
@@ -425,6 +432,7 @@ impl<T: InvokeUiSession> Remote<T> {
                         }
                     }
                 }
+                crate::console_stats::end(&self.handler.get_id());
                 log::debug!("Exit io_loop of id={}", self.handler.get_id());
                 // Stop client audio server.
                 if let Some(s) = self.stop_voice_call_sender.take() {
